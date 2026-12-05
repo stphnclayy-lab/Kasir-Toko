@@ -76,6 +76,8 @@ h1,h2,h3{margin:0;font-family:var(--f-head);text-wrap:balance}
 .pchip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font:500 14px var(--f-body)}
 .pchip i{width:10px;height:10px;border-radius:50%;background:var(--muted)}
 .pchip.on i{background:var(--cash)}
+.pchip.warn{border-color:var(--warn);color:var(--warn);background:var(--warn-bg)}
+.pchip.warn i{background:var(--warn)}
 
 main{flex:1;min-height:0;position:relative}
 .view{height:100%;min-height:0}
@@ -431,6 +433,7 @@ input.need{border-color:var(--warn);background:var(--warn-bg)}
       <button class="tab" role="tab" data-go="setelan" aria-selected="false">Atur<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg></button>
     </nav>
     <button class="btn ghost sm" id="lockBtn" type="button" hidden>Kunci menu pemilik</button>
+    <button class="pchip warn" id="syncChip" type="button" hidden><i></i><span id="syncTxt"></span></button>
     <button class="pchip" id="printerChip" type="button"><i></i><span id="printerTxt">Printer belum terhubung</span></button>
   </header>
 
@@ -683,6 +686,29 @@ input.need{border-color:var(--warn);background:var(--warn-bg)}
           <div class="notice">
             <span><b>Dua cara cetak.</b> "Cetak (Bluetooth)" mengirim langsung ke printer yang mendukung Bluetooth BLE. Jika printer Anda tidak muncul di daftar, pasangkan printer di Pengaturan Bluetooth Android, pasang aplikasi <b>RawBT</b> dari Play Store, lalu gunakan tombol "Cetak (RawBT)".</span>
           </div>
+        </div>
+
+        <div class="card" id="ySheetCard">
+          <h2>Laporan ke Google Sheets</h2>
+          <p>Setiap nota yang disimpan dikirim otomatis ke Google Sheet milik Anda, jadi penjualan bisa dilihat dari HP lain. Satu arah: Sheet hanya untuk dilihat, harga dan stok tetap diatur di tablet ini. Bila internet mati, nota menunggu dan terkirim saat tersambung. Langkah membuat Sheet ada di PANDUAN-GOOGLE-SHEETS.</p>
+          <div class="row">
+            <label class="field"><span>Alamat web app (berakhir /exec)</span><input id="yUrl" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec"></label>
+          </div>
+          <div class="row">
+            <label class="field"><span>Kunci rahasia (sama dengan di skrip)</span><input id="yKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            <label class="field"><span>Nama perangkat ini</span><input id="yDev" autocomplete="off" maxlength="30" placeholder="Tablet toko"></label>
+          </div>
+          <label class="check"><input type="checkbox" id="yOn"><span>Kirim nota otomatis ke Google Sheets</span></label>
+          <div class="row">
+            <button class="btn" id="ySave" type="button">Simpan</button>
+            <button class="btn ghost" id="yTest" type="button">Tes kirim</button>
+          </div>
+          <div class="row">
+            <button class="btn ghost" id="yNow" type="button">Kirim sekarang</button>
+            <button class="btn ghost" id="yAll" type="button">Kirim riwayat lama</button>
+          </div>
+          <div class="msg" id="yMsg" role="status"></div>
+          <div class="notice"><span>Kunci rahasia hanya disimpan di tablet ini dan <b>tidak ikut</b> di file cadangan. Siapa pun yang tahu alamat dan kunci bisa menulis ke Sheet Anda, jadi jangan dibagikan.</span></div>
         </div>
 
         <div class="card">
@@ -1124,6 +1150,17 @@ function nextSaleNo(seq,sales,now){
 function shortNo(no){const s=String(no==null?'':no),i=s.lastIndexOf('-');return i>=0?s.slice(i+1):s;}
 /* Cara bayar: tunai, qris, transfer. Data lama hanya punya tunai dan qris; yang tidak dikenal dianggap tunai. */
 function methodLabel(m){return m==='transfer'?'Transfer':m==='qris'?'QRIS':'Tunai';}
+/* Laporan ke Google Sheets: bentuk satu nota seperti yang dikirim ke skrip Google (tanggal dan jam memakai jam tablet). */
+function syncNota(sale,kasir){
+  const d=new Date(sale.ts),L=sale.lines||[];
+  return {
+    no:sale.no,date:dateStr(sale.ts),time:p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds()),
+    kasir:kasir||'',n:L.length,gross:cartGross(L),disc:cartDisc(L),total:sale.total,
+    method:methodLabel(sale.method),paid:sale.paid,change:sale.change,
+    status:sale.void?'BATAL':'OK',reason:sale.void?String(sale.void.reason||''):'',
+    lines:L.map(l=>({name:l.name,unit:l.unit||'',qty:l.qty,price:l.price,disc:lineDisc(l),net:lineTotal(l)}))
+  };
+}
 
 /* ---------- analisa penjualan ----------
    Fakta = satu varian pada satu hari: {d:'YYYY-MM-DD',gid,vid,k,gn,vl,q,g,x} dengan q jumlah, g harga sebelum potongan, x potongan.
@@ -1245,7 +1282,7 @@ function compactId(n){
 
 function rowsToTSV(rows){return rows.map(r=>r.map(v=>String(v==null?'':v).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');}
 
-if(typeof module!=='undefined'&&module.exports)module.exports={uid,fmt,rp,parseMoney,parseQty,fmtQty,lineTotal,cartTotal,lineGross,lineDisc,cartGross,cartDisc,DISC_MAX_DEFAULT,discMaxOf,discCap,discNeedsPin,fitDisc,discText,nextSaleNo,shortNo,methodLabel,dayNum,numDay,saleFacts,emptyDaily,foldSales,dailyFacts,resolveFacts,pickGran,bucketStart,nextBucket,metricVal,analyze,rankRows,deltaPct,niceScale,compactId,ascii,wrap,center,lr,p2,fmtDT,buildReceipt,escpos,PAPER_PROFILES,fontBOf,paperId,rulerLines,toB64,r3,dateStr,parseStockQty,stockDelta,mkStockMove,isTracked,stockBalance,saleStockMoves,voidSaleMoves,purgeSaleMoves,stockReport,parseItemRows,rowsToTSV,MAXQ,clampQty,normKey,vkey,varLabel,lineName,cmpGroup,priceRange,groupMatches,mkVariant,mkGroup,countGroups,addLine,saleLines,itemsToGroups,migrateItems,parseGroupRows,parseProducts,mergeGroups,exportGroupRows,DEFAULT_PIN,PIN_USES,hashPin,validPin,newPinRecord,pinOK,authEnter,authGrant,authLock};
+if(typeof module!=='undefined'&&module.exports)module.exports={uid,fmt,rp,parseMoney,parseQty,fmtQty,lineTotal,cartTotal,lineGross,lineDisc,cartGross,cartDisc,DISC_MAX_DEFAULT,discMaxOf,discCap,discNeedsPin,fitDisc,discText,nextSaleNo,shortNo,methodLabel,syncNota,dayNum,numDay,saleFacts,emptyDaily,foldSales,dailyFacts,resolveFacts,pickGran,bucketStart,nextBucket,metricVal,analyze,rankRows,deltaPct,niceScale,compactId,ascii,wrap,center,lr,p2,fmtDT,buildReceipt,escpos,PAPER_PROFILES,fontBOf,paperId,rulerLines,toB64,r3,dateStr,parseStockQty,stockDelta,mkStockMove,isTracked,stockBalance,saleStockMoves,voidSaleMoves,purgeSaleMoves,stockReport,parseItemRows,rowsToTSV,MAXQ,clampQty,normKey,vkey,varLabel,lineName,cmpGroup,priceRange,groupMatches,mkVariant,mkGroup,countGroups,addLine,saleLines,itemsToGroups,migrateItems,parseGroupRows,parseProducts,mergeGroups,exportGroupRows,DEFAULT_PIN,PIN_USES,hashPin,validPin,newPinRecord,pinOK,authEnter,authGrant,authLock};
 
 </script>
 <script>
@@ -1849,6 +1886,7 @@ function commitSale(){
   if(S.set.stockAuto!==false)saleStockMoves(s,S.stock).forEach(x=>S.stock.push(x));   // hanya varian yang sudah dipantau
   S.cart=[];M.sale=s;
   save(true);renderCart();refreshCatalog();
+  yEnqueue(s.no);
   return s;
 }
 function openClose(){
@@ -1967,7 +2005,7 @@ async function doVoid(){
   if(!vals||!M||M.sale!==s)return;
   s.void={ts:Date.now(),reason:vals.reason};
   voidSaleMoves(S.stock,s.no);
-  save(true);renderSheet();toast('Transaksi dibatalkan');
+  save(true);renderSheet();toast('Transaksi dibatalkan');yEnqueue(s.no);
 }
 async function copyText(t){
   try{await navigator.clipboard.writeText(t);return true;}catch(e){}
@@ -2696,7 +2734,7 @@ function fillSettings(){
   document.querySelectorAll('[data-set]').forEach(el=>{el.value=el.dataset.set==='discMax'?fmtQty(discMaxOf(S.set)):S.set[el.dataset.set];});
   $('#sPaper').innerHTML=PAPER_PROFILES.map(p=>'<option value="'+p.id+'">'+p.label+'</option>').join('');
   $('#sPaper').value=paperId(S.set);
-  renderQrisBox();updatePrinterChip();
+  renderQrisBox();updatePrinterChip();yFill();
 }
 $('#sPaper').addEventListener('change',e=>{
   const p=PAPER_PROFILES.find(x=>x.id===e.target.value);if(!p)return;
@@ -2780,10 +2818,144 @@ $('#bkFile').addEventListener('change',async e=>{
   e.target.value='';
 });
 
+/* ---------- laporan ke Google Sheets (satu arah: tablet -> Sheet milik pemilik) ----------
+   Antrean berisi nomor nota. Isi nota dibuat saat kirim dari data saat itu (termasuk status batal), jadi nota yang dibatalkan
+   sebelum sempat terkirim langsung tercatat BATAL. Skrip Google menolak nota kembar, jadi kirim ulang selalu aman.
+   Alamat dan kunci disimpan di kunci penyimpanan sendiri (tidak ikut file cadangan). */
+const YKEY='chemindo-kasir-sync-v1';
+const Y={url:'',key:'',dev:'Tablet toko',on:false,q:[],last:0,err:'',busy:false,stop:false};
+(function yLoad(){
+  try{
+    const d=JSON.parse(localStorage.getItem(YKEY)||'null');
+    if(d&&typeof d==='object'){
+      Y.url=String(d.url||'');Y.key=String(d.key||'');Y.dev=String(d.dev||Y.dev);Y.on=!!d.on;
+      Y.q=Array.isArray(d.q)?d.q.filter(x=>typeof x==='string'):[];Y.last=+d.last||0;Y.err=String(d.err||'');
+    }
+  }catch(e){}
+})();
+function ySave(){try{localStorage.setItem(YKEY,JSON.stringify({v:1,url:Y.url,key:Y.key,dev:Y.dev,on:Y.on,q:Y.q,last:Y.last,err:Y.err}));}catch(e){}}
+const yReady=()=>Y.on&&!!Y.url&&!!Y.key;
+const Y_URL=/^https:\/\/script\.google\.com\/\S+\/exec$/;
+const hmDay=ts=>{const d=new Date(ts);return d.getDate()+' '+BLN[d.getMonth()]+' '+p2(d.getHours())+':'+p2(d.getMinutes());};
+function yErrText(c){
+  if(c==='kunci')return 'Kunci rahasia tidak sama dengan yang di skrip Google. Samakan keduanya.';
+  if(c==='kunci-belum-diganti')return 'Di skrip Google, tulisan KUNCI belum diganti. Ganti, simpan, lalu buat versi deployment baru.';
+  if(c==='sibuk')return 'Skrip Google sedang sibuk. Akan dicoba lagi.';
+  if(c==='net')return 'Tidak bisa terhubung. Periksa internet, alamat web app, dan pengaturan akses skrip (harus "Siapa saja").';
+  if(c==='offline')return 'Tidak ada internet. Nota menunggu dan terkirim saat tersambung.';
+  if(c==='balasan')return 'Balasan bukan dari skrip kita. Pastikan alamat berakhir /exec dan akses skrip "Siapa saja".';
+  return 'Skrip menolak: '+c;
+}
+async function yPost(body){
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),40000);
+  let r;
+  try{
+    r=await fetch(Y.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},redirect:'follow',signal:ctl.signal,
+      body:JSON.stringify(Object.assign({key:Y.key,dev:Y.dev},body))});
+  }catch(e){return {ok:false,err:'net'};}
+  finally{clearTimeout(t);}
+  try{const j=JSON.parse(await r.text());return (j&&typeof j==='object')?j:{ok:false,err:'balasan'};}
+  catch(e){return {ok:false,err:'balasan'};}
+}
+function yUI(){
+  const chip=$('#syncChip');
+  if(chip){
+    const bad=yReady()&&Y.q.length>0&&!!Y.err;
+    chip.hidden=!bad;
+    if(bad)$('#syncTxt').textContent='Laporan belum terkirim ('+Y.q.length+')';
+  }
+  const el=$('#yMsg');if(!el)return;
+  let t,cls='';
+  if(!Y.url||!Y.key){t='Belum diatur. Isi alamat dan kunci, centang kirim otomatis, lalu Simpan.';}
+  else if(!Y.on){t='Dimatikan. Nota tidak dikirim.';}
+  else{
+    t=(Y.busy?'Mengirim… ':'')+(Y.q.length?Y.q.length+' nota menunggu dikirim. ':'Semua nota sudah terkirim. ')+(Y.last?'Terakhir berhasil '+hmDay(Y.last)+'. ':'')+(Y.err?Y.err:'');
+    cls=Y.err?'err':'ok';
+  }
+  el.textContent=t;el.className='msg'+(cls?' '+cls:'');
+}
+let yTimer=null;
+function ySchedule(ms){clearTimeout(yTimer);yTimer=setTimeout(()=>{yFlush();},ms);}
+async function yFlush(manual){
+  if(!yReady()||Y.busy)return;
+  if(manual)Y.stop=false;
+  if(!Y.q.length||Y.stop){yUI();return;}
+  if(navigator.onLine===false){Y.err=yErrText('offline');ySave();yUI();ySchedule(60000);return;}
+  Y.busy=true;yUI();
+  let fail=null;
+  try{
+    while(Y.q.length){
+      const batch=Y.q.slice(0,25),notas=[];
+      batch.forEach(no=>{const s=S.sales.find(x=>x.no===no);if(s)notas.push(syncNota(s,S.set.cashier));});   // nota yang sudah dihapus permanen dilewati
+      const r=notas.length?await yPost({act:'push',notas:notas}):{ok:true};
+      if(!r.ok){fail=String(r.err||'galat');break;}
+      Y.q=Y.q.filter(no=>batch.indexOf(no)<0);Y.last=Date.now();Y.err='';ySave();yUI();
+    }
+  }catch(e){fail='net';}
+  Y.busy=false;
+  if(fail){
+    Y.err=yErrText(fail);
+    if(fail==='kunci'||fail==='kunci-belum-diganti')Y.stop=true;   // percuma diulang sebelum pengaturan diperbaiki
+  }
+  ySave();yUI();
+  if(Y.q.length&&!Y.stop)ySchedule(fail?60000:1500);
+}
+function yEnqueue(no){
+  if(!yReady())return;
+  if(Y.q.indexOf(no)<0)Y.q.push(no);
+  Y.stop=false;ySave();yUI();ySchedule(800);
+}
+function yFill(){
+  $('#yUrl').value=Y.url;$('#yKey').value=Y.key;$('#yDev').value=Y.dev;$('#yOn').checked=Y.on;yUI();
+}
+function yMsg(t,cls){const el=$('#yMsg');el.textContent=t;el.className='msg'+(cls?' '+cls:'');}
+/* Baca isian lalu simpan. needReady: true bila pengiriman otomatis akan diaktifkan. Mengembalikan false bila isian tidak valid. */
+function yRead(needAll){
+  const url=$('#yUrl').value.trim(),key=$('#yKey').value.trim(),dev=($('#yDev').value.trim()||'Tablet toko').slice(0,30),on=$('#yOn').checked;
+  if(url||key||on||needAll){
+    if(!Y_URL.test(url)){yMsg('Alamat web app belum benar. Harus diawali https://script.google.com/ dan berakhir /exec.','err');return false;}
+    if(key.length<8||/\s/.test(key)){yMsg('Kunci rahasia minimal 8 karakter tanpa spasi.','err');return false;}
+  }
+  Y.url=url;Y.key=key;Y.dev=dev;Y.on=on&&!!url&&!!key;Y.stop=false;Y.err='';ySave();
+  return true;
+}
+$('#ySave').addEventListener('click',()=>{
+  if(!yRead(false))return;
+  yFill();toast(Y.on?'Pengiriman ke Google Sheets aktif':'Pengaturan disimpan');
+  if(Y.on&&Y.q.length)ySchedule(300);
+});
+$('#yTest').addEventListener('click',async()=>{
+  if(!yRead(true))return;
+  yFill();yMsg('Menghubungi Google…','');
+  const r=await yPost({act:'ping'});
+  if(r.ok)yMsg('Tersambung. Lembar Nota di Sheet berisi '+(+r.nota||0)+' nota.'+(Y.on?'':' Centang kirim otomatis lalu Simpan agar nota baru ikut terkirim.'),'ok');
+  else yMsg(yErrText(String(r.err||'galat')),'err');
+});
+$('#yNow').addEventListener('click',()=>{
+  if(!yReady()){yMsg('Aktifkan dulu: isi alamat dan kunci, centang kirim otomatis, lalu Simpan.','err');return;}
+  if(!Y.q.length){yUI();toast('Tidak ada nota yang menunggu');return;}
+  yFlush(true);
+});
+$('#yAll').addEventListener('click',()=>{
+  if(!yReady()){yMsg('Aktifkan dulu: isi alamat dan kunci, centang kirim otomatis, lalu Simpan.','err');return;}
+  if(!S.sales.length){yMsg('Belum ada riwayat nota di tablet ini.','');return;}
+  let n=0;S.sales.slice().reverse().forEach(s=>{if(Y.q.indexOf(s.no)<0){Y.q.push(s.no);n++;}});   // dari yang terlama
+  ySave();yUI();toast(n+' nota masuk antrean (yang sudah ada di Sheet tidak digandakan)');
+  yFlush(true);
+});
+$('#syncChip').addEventListener('click',()=>{toast('Mencoba mengirim…');yFlush(true);});
+function yBoot(){
+  yUI();
+  if(yReady()&&Y.q.length)ySchedule(2500);
+  window.addEventListener('online',()=>{if(yReady()&&Y.q.length)yFlush();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&yReady()&&Y.q.length)yFlush();});
+  setInterval(()=>{if(yReady()&&Y.q.length&&!Y.busy)yFlush();},300000);
+}
+
 /* ---------- mulai ---------- */
 $('#brandName').textContent=S.set.shop||'Kasir';
 $('#storeWarn').hidden=S.storeOK;
-renderCatalog();renderCart();updatePrinterChip();updateLockUI();
+renderCatalog();renderCart();updatePrinterChip();updateLockUI();yBoot();
 if(S.migrated)save(true); // simpan hasil migrasi sekali, supaya id kelompok tetap sama setelah dimuat ulang
 })();
 
