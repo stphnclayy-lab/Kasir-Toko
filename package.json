@@ -1,0 +1,13 @@
+{
+  "name": "kasir-toko",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kasir PWA with optional Railway cloud synchronization",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}
