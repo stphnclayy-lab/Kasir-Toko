@@ -430,10 +430,67 @@ input.need{border-color:var(--warn);background:var(--warn-bg)}
 .lv{font-weight:700;font-size:13px}
 .lv.urgent{color:var(--bad)}
 .lv.low{color:var(--warn)}
+#cloudGate{position:fixed;z-index:10000;inset:0;display:grid;place-items:center;padding:18px;background:var(--scrim);overflow:auto}
+#cloudGate[hidden]{display:none}
+.cloud-panel{width:min(100%,480px);padding:22px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.cloud-panel h1{margin:0 0 10px;font:700 26px var(--f-head)}
+.cloud-panel p{line-height:1.5;color:var(--muted)}
+.cloud-panel .row{margin-top:14px}
+.cloud-status{font-size:12px;color:var(--muted);white-space:nowrap}
+.cloud-status.ok{color:var(--cash)}
+.cloud-status.warn{color:var(--warn)}
+.cloud-status.local{color:var(--muted)}
 
 </style>
 </head>
 <body>
+<div id="cloudGate" hidden role="dialog" aria-modal="true" aria-label="Sinkronisasi data kasir">
+  <section class="cloud-panel" id="cloudBusy" hidden>
+    <h1 id="cloudTitle">Menghubungkan cloud</h1>
+    <p>Memeriksa koneksi dan data kasir…</p>
+  </section>
+  <section class="cloud-panel" id="cloudLogin" hidden>
+    <h1>Sinkronisasi perangkat</h1>
+    <p>Masuk dengan kata sandi bersama untuk memakai data yang sama di HP dan laptop.</p>
+    <form id="cloudLoginForm">
+      <label class="field"><span>Kata sandi cloud</span><input id="cloudPassword" type="password" autocomplete="current-password" required></label>
+      <div class="msg" id="cloudLoginMessage" role="status"></div>
+      <div class="row">
+        <button class="btn" id="cloudLoginButton" type="submit">Masuk dan sinkronkan</button>
+        <button class="btn ghost" id="cloudUseLocalLogin" type="button">Pakai lokal saja</button>
+      </div>
+    </form>
+  </section>
+  <section class="cloud-panel" id="cloudEmpty" hidden>
+    <h1>Cloud masih kosong</h1>
+    <p id="cloudEmptyMessage"></p>
+    <div class="row">
+      <button class="btn ghost" id="cloudDownloadBeforeEmpty" type="button">Unduh data lokal dulu</button>
+      <button class="btn" id="cloudStartEmpty" type="button">Mulai dengan cloud kosong</button>
+      <button class="btn ghost" id="cloudUseLocalEmpty" type="button">Pakai data lokal saja</button>
+    </div>
+  </section>
+  <section class="cloud-panel" id="cloudConflict" hidden>
+    <h1>Perbedaan data terdeteksi</h1>
+    <p id="cloudConflictMessage"></p>
+    <div class="row">
+      <button class="btn ghost" id="cloudDownloadLocal" type="button">Unduh cadangan lokal</button>
+      <button class="btn" id="cloudLoadRemote" type="button">Muat data cloud</button>
+    </div>
+    <div class="row">
+      <button class="btn danger" id="cloudReplaceLocal" type="button">Timpa cloud dengan data lokal</button>
+      <button class="btn ghost" id="cloudUseLocalConflict" type="button">Pakai lokal saja</button>
+    </div>
+  </section>
+  <section class="cloud-panel" id="cloudOffline" hidden>
+    <h1>Cloud belum terjangkau</h1>
+    <p id="cloudOfflineMessage"></p>
+    <div class="row">
+      <button class="btn" id="cloudRetry" type="button">Coba lagi</button>
+      <button class="btn ghost" id="cloudUseLocalOffline" type="button">Pakai lokal saja</button>
+    </div>
+  </section>
+</div>
 <div id="app">
   <header class="top">
     <div class="brand"><span id="brandName">UD. Chemindo Agung</span><small>KASIR</small></div>
@@ -446,6 +503,8 @@ input.need{border-color:var(--warn);background:var(--warn-bg)}
     </nav>
     <button class="btn ghost sm" id="lockBtn" type="button" hidden>Kunci menu pemilik</button>
     <button class="pchip warn" id="syncChip" type="button" hidden><i></i><span id="syncTxt"></span></button>
+    <span class="cloud-status" id="cloudStatus">Cloud: memeriksa…</span>
+    <button class="btn ghost sm" id="cloudModeBtn" type="button" hidden>Hubungkan cloud</button>
     <button class="pchip" id="printerChip" type="button"><i></i><span id="printerTxt">Printer belum terhubung</span></button>
   </header>
 
@@ -702,7 +761,7 @@ input.need{border-color:var(--warn);background:var(--warn-bg)}
 
         <div class="card" id="ySheetCard">
           <h2>Laporan ke Google Sheets</h2>
-          <p>Setiap nota yang disimpan dikirim otomatis ke Google Sheet milik Anda, jadi penjualan bisa dilihat dari HP lain. Satu arah: Sheet hanya untuk dilihat, harga dan stok tetap diatur di tablet ini. Bila internet mati, nota menunggu dan terkirim saat tersambung. Langkah membuat Sheet ada di PANDUAN-GOOGLE-SHEETS.</p>
+          <p>Fitur ini mengirim laporan nota satu arah ke Google Sheets. Sinkronisasi produk, stok, pengaturan, dan transaksi antarperangkat dilakukan melalui cloud aplikasi bila diaktifkan. Bila internet mati, laporan nota menunggu dan terkirim saat tersambung.</p>
           <div class="row">
             <label class="field"><span>Alamat web app (berakhir /exec)</span><input id="yUrl" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec"></label>
           </div>
@@ -1312,6 +1371,7 @@ function rowsToTSV(rows){return rows.map(r=>r.map(v=>String(v==null?'':v).replac
 if(typeof module!=='undefined'&&module.exports)module.exports={custName,recentCustomers,uid,fmt,rp,parseMoney,parseQty,fmtQty,lineTotal,cartTotal,lineGross,lineDisc,cartGross,cartDisc,DISC_MAX_DEFAULT,discMaxOf,discCap,discNeedsPin,fitDisc,discText,nextSaleNo,shortNo,methodLabel,syncNota,dayNum,numDay,saleFacts,emptyDaily,foldSales,dailyFacts,resolveFacts,pickGran,bucketStart,nextBucket,metricVal,analyze,rankRows,deltaPct,niceScale,compactId,ascii,wrap,center,lr,p2,fmtDT,buildReceipt,escpos,PAPER_PROFILES,fontBOf,paperId,rulerLines,toB64,r3,dateStr,parseStockQty,stockDelta,mkStockMove,isTracked,stockBalance,saleStockMoves,voidSaleMoves,purgeSaleMoves,stockReport,parseItemRows,rowsToTSV,MAXQ,clampQty,normKey,vkey,varLabel,lineName,cmpGroup,priceRange,groupMatches,mkVariant,mkGroup,countGroups,addLine,saleLines,itemsToGroups,migrateItems,parseGroupRows,parseProducts,mergeGroups,exportGroupRows,DEFAULT_PIN,PIN_USES,hashPin,validPin,newPinRecord,pinOK,authEnter,authGrant,authLock};
 
 </script>
+<script src="cloud-sync.js"></script>
 <script>
 /* Antarmuka, penyimpanan lokal (localStorage), kasir kelompok/varian, PIN pemilik, pembayaran, printer Bluetooth, impor/ekspor.
    Bergantung pada js/seed.js dan js/core.js (dimuat lebih dulu, bersifat global). */
@@ -1360,13 +1420,15 @@ function save(now){
   const go=()=>{
     try{localStorage.setItem(KEY,pack());}
     catch(e){
-      if(S.sales.length>200){foldSales(S.daily,S.sales.splice(200),S.groups);try{localStorage.setItem(KEY,pack());return;}catch(_){}}   // yang tersingkir dilipat ke ringkasan harian
+      if(S.sales.length>200){foldSales(S.daily,S.sales.splice(200),S.groups);try{localStorage.setItem(KEY,pack());if(window.kasirCloudSync)window.kasirCloudSync.changed();return;}catch(_){}}   // yang tersingkir dilipat ke ringkasan harian
       S.storeOK=false;$('#storeWarn').hidden=false;
+      return;
     }
+    if(window.kasirCloudSync)window.kasirCloudSync.changed();
   };
   if(now)go();else saveT=setTimeout(go,250);
 }
-function saveQris(){try{if(S.qris)localStorage.setItem(QKEY,S.qris);else localStorage.removeItem(QKEY);return true;}catch(e){return false;}}
+function saveQris(){try{if(S.qris)localStorage.setItem(QKEY,S.qris);else localStorage.removeItem(QKEY);if(window.kasirCloudSync)window.kasirCloudSync.changed();return true;}catch(e){return false;}}
 
 let toastT=null;
 function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{el.hidden=true;},2800);}
@@ -3008,6 +3070,8 @@ $('#brandName').textContent=S.set.shop||'Kasir';
 $('#storeWarn').hidden=S.storeOK;
 renderCatalog();renderCart();updatePrinterChip();updateLockUI();yBoot();
 if(S.migrated)save(true); // simpan hasil migrasi sekali, supaya id kelompok tetap sama setelah dimuat ulang
+if(window.kasirCloudSync&&window.kasirCloudSync.hasEmptyStart())save(true);
+if(window.kasirCloudSync)window.kasirCloudSync.start();
 })();
 
 </script>

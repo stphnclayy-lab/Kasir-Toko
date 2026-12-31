@@ -1,6 +1,6 @@
 /* Service worker: jaringan dulu, cadangan dari cache. Naikkan CACHE saat mengganti daftar SHELL. */
-const CACHE = 'kasir-v6';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'kasir-v7';
+const SHELL = ['./', './index.html', './cloud-sync.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   // Tiap berkas di-cache sendiri-sendiri: bila satu berkas belum terunggah (mis. ikon), yang lain tetap tersimpan
   // dan aplikasi tetap bisa dipasang. (addAll bersifat semua-atau-tidak sama sekali.)
@@ -13,6 +13,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.origin === location.origin && url.pathname.startsWith('/api/')) return;
   const ok = url.origin === location.origin || /(fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(url.host);
   if (!ok) return;
   e.respondWith(
