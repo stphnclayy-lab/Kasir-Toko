@@ -36,3 +36,7 @@ npm start
 ```
 
 Buka `http://localhost:3000`. Jalankan tes backend dengan `npm test`.
+
+## UI design skill
+
+This repository includes the `unslop` agent skill in `.agents/skills/unslop/`. Copilot can use it when asked to audit or polish the app's UI. It is licensed under CC BY 4.0; attribution and the upstream license are included with the skill. Installing the skill does not automatically change the application.
